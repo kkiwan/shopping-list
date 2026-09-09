@@ -1,3 +1,5 @@
 .env
 .playwright-mcp/
 *.png
+.vercel
+.env*
