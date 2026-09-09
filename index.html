@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>쇼핑 리스트</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #8a8f98;
+    --accent: #3b82f6;
+    --danger: #ef4444;
+    --border: #e3e5e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d;
+      --card: #21242b;
+      --text: #f0f1f3;
+      --muted: #8a8f98;
+      --accent: #60a5fa;
+      --danger: #f87171;
+      --border: #333844;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+  .app {
+    width: 100%;
+    max-width: 480px;
+  }
+  h1 {
+    font-size: 1.6rem;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-bottom: 20px;
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  #item-input {
+    flex: 1;
+    padding: 12px 14px;
+    font-size: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+  }
+  #item-input:focus { border-color: var(--accent); }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border: none;
+    border-radius: 10px;
+  }
+  #add-btn {
+    padding: 12px 20px;
+    font-size: 1rem;
+    font-weight: 600;
+    background: var(--accent);
+    color: #fff;
+  }
+  #add-btn:active { transform: scale(0.97); }
+  ul { list-style: none; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  li.checked .label {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
+  li input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .label {
+    flex: 1;
+    font-size: 1rem;
+    word-break: break-word;
+  }
+  .delete-btn {
+    background: transparent;
+    color: var(--danger);
+    font-size: 1.3rem;
+    line-height: 1;
+    padding: 4px 8px;
+  }
+  .empty {
+    text-align: center;
+    color: var(--muted);
+    padding: 32px 0;
+    font-size: 0.95rem;
+  }
+  .footer {
+    margin-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  #clear-checked {
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-decoration: underline;
+    padding: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🛒 쇼핑 리스트</h1>
+  <p class="subtitle">필요한 물건을 추가하고 장 볼 때 체크하세요</p>
+
+  <div class="input-row">
+    <input type="text" id="item-input" placeholder="예: 우유, 계란, 빵" autocomplete="off">
+    <button id="add-btn">추가</button>
+  </div>
+
+  <ul id="list"></ul>
+
+  <div class="footer">
+    <span id="count"></span>
+    <button id="clear-checked">체크된 항목 삭제</button>
+  </div>
+</div>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  const SUPABASE_URL = "https://uzxsltueuexinsfrsnau.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_MC9GRVNahPGXN8q0NEYyjQ_ChWiW3ha";
+  const TABLE = "shopping_items";
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const input = document.getElementById("item-input");
+  const addBtn = document.getElementById("add-btn");
+  const list = document.getElementById("list");
+  const count = document.getElementById("count");
+  const clearChecked = document.getElementById("clear-checked");
+
+  let items = [];
+
+  async function load() {
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("*")
+      .order("created_at", { ascending: true });
+    if (error) {
+      console.error("불러오기 실패:", error);
+      return [];
+    }
+    return data;
+  }
+
+  async function refresh() {
+    items = await load();
+    render();
+  }
+
+  function render() {
+    list.innerHTML = "";
+
+    if (items.length === 0) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "아직 항목이 없습니다";
+      li.style.justifyContent = "center";
+      list.appendChild(li);
+    } else {
+      items.forEach((item) => {
+        const li = document.createElement("li");
+        if (item.checked) li.classList.add("checked");
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = item.checked;
+        checkbox.addEventListener("change", () =>
+          toggleItem(item.id, checkbox.checked)
+        );
+
+        const label = document.createElement("span");
+        label.className = "label";
+        label.textContent = item.text;
+
+        const del = document.createElement("button");
+        del.className = "delete-btn";
+        del.textContent = "×";
+        del.title = "삭제";
+        del.addEventListener("click", () => deleteItem(item.id));
+
+        li.append(checkbox, label, del);
+        list.appendChild(li);
+      });
+    }
+
+    const remaining = items.filter(i => !i.checked).length;
+    count.textContent = `${items.length}개 항목 · ${remaining}개 남음`;
+  }
+
+  async function addItem() {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    input.focus();
+    const { error } = await supabase.from(TABLE).insert({ text, checked: false });
+    if (error) {
+      console.error("추가 실패:", error);
+      return;
+    }
+    await refresh();
+  }
+
+  async function toggleItem(id, checked) {
+    const { error } = await supabase.from(TABLE).update({ checked }).eq("id", id);
+    if (error) {
+      console.error("업데이트 실패:", error);
+      return;
+    }
+    await refresh();
+  }
+
+  async function deleteItem(id) {
+    const { error } = await supabase.from(TABLE).delete().eq("id", id);
+    if (error) {
+      console.error("삭제 실패:", error);
+      return;
+    }
+    await refresh();
+  }
+
+  async function clearCheckedItems() {
+    const { error } = await supabase.from(TABLE).delete().eq("checked", true);
+    if (error) {
+      console.error("체크 항목 삭제 실패:", error);
+      return;
+    }
+    await refresh();
+  }
+
+  addBtn.addEventListener("click", addItem);
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") addItem();
+  });
+  clearChecked.addEventListener("click", clearCheckedItems);
+
+  refresh();
+</script>
+</body>
+</html>
